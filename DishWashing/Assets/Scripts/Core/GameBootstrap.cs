@@ -56,6 +56,10 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private float rackDepth = 0.5f;
     [SerializeField] private Color rackColor = new Color(0.35f, 0.65f, 0.45f);
 
+    [Header("スポンジ")]
+    [Tooltip("スポンジを最初に置く場所（シンクの右手前）")]
+    [SerializeField] private Vector3 spongeHomePosition = new Vector3(0.25f, 0f, -0.4f);
+
     [Header("カメラ（仮：固定か可動かは未決定）")]
     [SerializeField] private Vector3 cameraPosition = new Vector3(0f, 1.5f, -1.5f);
     [SerializeField] private Vector3 cameraLookAt = new Vector3(0f, 0.15f, 0f);
@@ -87,9 +91,9 @@ public class GameBootstrap : MonoBehaviour
             MakeMaterial(baseMaterial, sinkColor), MakeMaterial(baseMaterial, waterColor), upgrades);
         Rack.Create(transform, rackPosition, rackWidth, rackDepth, MakeMaterial(baseMaterial, rackColor), wallet);
 
-        // 右手のスポンジ（左手は DishGrabber）
+        // スポンジ（右手でつかむ。持つ処理は DishGrabber）
         DishGrabber grabber = GetComponent<DishGrabber>();
-        Sponge.Create(transform, grabber.targetCamera, grabber, sink, spongeState, upgrades, baseMaterial);
+        Sponge.Create(transform, spongeHomePosition, grabber, sink, spongeState, upgrades, baseMaterial);
 
         Canvas canvas = UIFactory.CreateCanvas(transform);
         MoneyDisplay.Create(canvas, wallet);
@@ -107,10 +111,10 @@ public class GameBootstrap : MonoBehaviour
         rect.anchorMax = new Vector2(0f, 0f);
         rect.pivot = new Vector2(0f, 0f);
         rect.anchoredPosition = new Vector2(32f, 24f);
-        rect.sizeDelta = new Vector2(1100f, 200f);
+        rect.sizeDelta = new Vector2(1500f, 200f);
         hint.text =
-            "スペース押しっぱなし：皿をつかむ（左手）　ホイール：持つ高さ\n" +
-            "左クリック押しっぱなし：皿を止めてスポンジでこする（右手）\n" +
+            "スペース押しっぱなし：左手で皿をつかむ　　左クリック押しっぱなし：右手でスポンジか皿をつかむ\n" +
+            "左手で皿、右手でスポンジを持って、皿の上でぐりぐり：こする　　ホイール：持つ高さ\n" +
             "スポンジを緑のボトルに近づける：洗剤を補充\n" +
             "浸ける → こすって泡 → 蛇口の水ですすぐ → ラックへ";
     }

@@ -1,32 +1,33 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 
 /// <summary>
-/// 右手のスポンジ。マウスカーソルにずっとついてくる。
-/// ・左手（スペースキー）で皿を持ったまま、マウスの左ボタンを押すと皿がその場で止まり（DishGrabber）、
-///   スポンジを皿の上で動かすとこすれる。汚れが落ちて泡が立つ
+/// スポンジ。シンクの近くに置いてあり、右手（マウスの左ボタン）でつかむ。離すと落ちてその場に置かれる。
+/// ・左手（スペースキー）で皿を持ち、右手でスポンジを持って皿の上でぐりぐり動かすとこすれる。汚れが落ちて泡が立つ
 /// ・こするにはスポンジに洗剤が必要。皿を洗い始めるときに1枚ぶん（油は2枚ぶん）使う
 /// ・スポンジを洗剤ボトルに近づけると、洗剤がついて満タンになる
+/// 持つ・離す・動かすのは DishGrabber が行う。ここは「こする」「補充する」を担当する。
 /// </summary>
+[RequireComponent(typeof(Rigidbody))]
 public class Sponge : MonoBehaviour
 {
-    [Tooltip("皿を持っていないときのスポンジの高さ(m)")]
-    [SerializeField] private float idleHeight = 0.26f;
+    private static readonly Vector3 Size = new Vector3(0.1f, 0.04f, 0.065f);
 
     [Tooltip("洗剤ボトルにこの距離(m)まで近づけると洗剤がつく")]
     [SerializeField] private float refillDistance = 0.1f;
 
-    [Tooltip("スポンジを動かせる、原点からの水平距離の上限(m)")]
-    [SerializeField] private float maxReach = 2.5f;
+    [Tooltip("この高さより下に落ちたら、最初の置き場所に戻す")]
+    [SerializeField] private float fallLimitY = -3f;
 
-    private Camera cam;
     private DishGrabber grabber;
     private Sink sink;
     private SpongeState state;
     private Upgrades upgrades;
 
-    private Transform visual;
+    private Rigidbody body;
+    private BoxCollider boxCollider;
+    private Vector3 homePosition;
+    private bool isHeld;
+
     private Vector3 lastPosition;
     private bool wasScrubbing;
 
@@ -36,28 +37,62 @@ public class Sponge : MonoBehaviour
     private float lastWarningTime = -999f;
 
     /// <summary>
+    /// 手に持たれているか（DishGrabber の HandSlot が書き換える）。
+    /// 持っている間は当たり判定をすり抜けにする。皿の上に重ねてこするとき、皿を押しのけないように。
+    /// </summary>
+    public bool IsHeld
+    {
+        get => isHeld;
+        set
+        {
+            isHeld = value;
+            boxCollider.isTrigger = value;
+            wasScrubbing = false;
+        }
+    }
+
+    /// <summary>
     /// スポンジを作る。
     /// </summary>
-    public static Sponge Create(Transform parent, Camera cam, DishGrabber grabber, Sink sink,
+    /// <param name="parent">親</param>
+    /// <param name="homePosition">最初に置く場所（床の上）</param>
+    /// <param name="grabber">左手の皿を知るため</param>
+    /// <param name="sink">シンク（こせる場所か、洗剤ボトルの位置）</param>
+    /// <param name="state">洗剤の残量</param>
+    /// <param name="upgrades">道具・洗剤の量の強化</param>
+    /// <param name="baseMaterial">色を付ける元のマテリアル</param>
+    public static Sponge Create(Transform parent, Vector3 homePosition, DishGrabber grabber, Sink sink,
         SpongeState state, Upgrades upgrades, Material baseMaterial)
     {
         GameObject root = new GameObject("Sponge");
         root.transform.SetParent(parent, false);
+        root.transform.position = homePosition + Vector3.up * Size.y * 0.5f;
+
+        // 見た目：黄色いスポンジに、緑の硬い面を重ねる。見た目の部品には当たり判定を付けない
+        float softHeight = Size.y * 0.75f;
+        float hardHeight = Size.y - softHeight;
+        PrimitiveBuilder.CreateBox("Soft", root.transform, new Vector3(0f, -Size.y * 0.5f + softHeight * 0.5f, 0f),
+            new Vector3(Size.x, softHeight, Size.z), MaterialUtil.Colored(baseMaterial, new Color(1f, 0.85f, 0.2f)), false);
+        PrimitiveBuilder.CreateBox("Hard", root.transform, new Vector3(0f, Size.y * 0.5f - hardHeight * 0.5f, 0f),
+            new Vector3(Size.x, hardHeight, Size.z), MaterialUtil.Colored(baseMaterial, new Color(0.2f, 0.55f, 0.25f)), false);
+
+        // 当たり判定は全体で1つの箱
+        BoxCollider collider = root.AddComponent<BoxCollider>();
+        collider.size = Size;
+
+        Rigidbody body = root.AddComponent<Rigidbody>();
+        body.mass = 0.05f;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
 
         Sponge sponge = root.AddComponent<Sponge>();
-        sponge.cam = cam;
         sponge.grabber = grabber;
         sponge.sink = sink;
         sponge.state = state;
         sponge.upgrades = upgrades;
-
-        // 見た目：黄色いスポンジに、緑の硬い面を重ねる。当たり判定はなし（皿を押しのけないように）
-        sponge.visual = new GameObject("Sponge Visual").transform;
-        sponge.visual.SetParent(root.transform, false);
-        PrimitiveBuilder.CreateBox("Soft", sponge.visual, new Vector3(0f, 0f, 0f), new Vector3(0.1f, 0.03f, 0.065f),
-            MaterialUtil.Colored(baseMaterial, new Color(1f, 0.85f, 0.2f)), false);
-        PrimitiveBuilder.CreateBox("Hard", sponge.visual, new Vector3(0f, 0.02f, 0f), new Vector3(0.1f, 0.01f, 0.065f),
-            MaterialUtil.Colored(baseMaterial, new Color(0.2f, 0.55f, 0.25f)), false);
+        sponge.body = body;
+        sponge.boxCollider = collider;
+        sponge.homePosition = root.transform.position;
 
         // 効果音
         sponge.audioSource = root.AddComponent<AudioSource>();
@@ -87,36 +122,30 @@ public class Sponge : MonoBehaviour
         }
     }
 
+    private void FixedUpdate()
+    {
+        // 投げて床の外に落ちても、なくならないように最初の場所へ戻す
+        if (!isHeld && body.position.y < fallLimitY)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.position = homePosition;
+            body.rotation = Quaternion.identity;
+        }
+    }
+
     private void Update()
     {
-        Mouse mouse = Mouse.current;
-        if (mouse == null || cam == null) return;
+        if (!isHeld) return;
 
-        Dish dish = grabber.HeldDish;
-
-        // スポンジを動かす高さ：皿を持っていれば皿のすぐ上、持っていなければ決まった高さ
-        float height = idleHeight;
-        if (dish != null)
-        {
-            height = dish.Body.position.y + dish.transform.lossyScale.y + 0.02f;
-        }
-
-        // カーソルのレイと、その高さの水平面の交点にスポンジを置く
-        Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-        Plane plane = new Plane(Vector3.up, new Vector3(0f, height, 0f));
-        if (!plane.Raycast(ray, out float enter)) return;
-
-        Vector3 point = ray.GetPoint(enter);
-        Vector2 flat = Vector2.ClampMagnitude(new Vector2(point.x, point.z), maxReach);
-        Vector3 position = new Vector3(flat.x, height, flat.y);
-        visual.position = position;
+        Vector3 position = transform.position;
 
         // 洗剤ボトルに近づけたら満タンにする
         TryRefill(position);
 
-        // こする：皿を持って止めている（＝マウス左ボタンを押している）間だけ
-        bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-        bool scrubbing = dish != null && grabber.IsFrozen && !overUI;
+        // こする：右手でスポンジ、左手で皿を持っている間
+        Dish dish = grabber.LeftDish;
+        bool scrubbing = dish != null;
         if (scrubbing)
         {
             if (wasScrubbing)
