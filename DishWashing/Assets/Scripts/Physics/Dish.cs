@@ -93,6 +93,12 @@ public class Dish : MonoBehaviour
 
         Dirt = Mathf.Max(0f, Dirt - amount);
         UpdateColor();
+
+        // ちょうど今きれいになった瞬間に、きらきらっとさせる（ご褒美の演出）
+        if (IsClean && CleanSparkleEffect.Instance != null)
+        {
+            CleanSparkleEffect.Instance.Play(transform.position);
+        }
     }
 
     /// <summary>新しい汚れ方の汚れた皿に戻して、皿の山の上に落とす（ラックでお金になった後に呼ばれる）</summary>

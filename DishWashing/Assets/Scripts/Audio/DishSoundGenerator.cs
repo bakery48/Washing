@@ -81,4 +81,57 @@ public static class DishSoundGenerator
         clip.SetData(data, 0);
         return clip;
     }
+
+    /// <summary>
+    /// 皿がきれいになったときの「キラーン」という音を作る（仮の音）。
+    /// 高い音を少しずつずらして順に鳴らし（ソ・ド・ミ・ソ の上昇）、鈴のように減衰させる。
+    /// </summary>
+    public static AudioClip CreateSparkle(string name)
+    {
+        // 鳴らす音の高さ(Hz)：G6, C7, E7, G7
+        float[] notes = { 1568f, 2093f, 2637f, 3136f };
+        const float noteInterval = 0.045f; // 音と音の間隔(秒)
+        const float decay = 9f;            // 減衰の速さ
+        const float duration = 0.75f;
+
+        int sampleRate = AudioSettings.outputSampleRate;
+        int sampleCount = (int)(sampleRate * duration);
+        float[] data = new float[sampleCount];
+
+        float peak = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+            float sample = 0f;
+
+            for (int n = 0; n < notes.Length; n++)
+            {
+                float local = t - n * noteInterval; // この音が鳴り始めてからの時間
+                if (local < 0f) continue;
+
+                float envelope = Mathf.Exp(-decay * local) * Mathf.Clamp01(local / 0.002f);
+                float amplitude = 1f - n * 0.12f; // 後の音ほど少し小さく
+                // 基本の音に、2倍の高さの音を少し混ぜて鈴っぽくする
+                float wave = Mathf.Sin(2f * Mathf.PI * notes[n] * local)
+                           + 0.3f * Mathf.Sin(2f * Mathf.PI * notes[n] * 2f * local);
+                sample += amplitude * envelope * wave;
+            }
+
+            data[i] = sample;
+            peak = Mathf.Max(peak, Mathf.Abs(sample));
+        }
+
+        if (peak > 0f)
+        {
+            float scale = 0.9f / peak;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                data[i] *= scale;
+            }
+        }
+
+        AudioClip clip = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
 }

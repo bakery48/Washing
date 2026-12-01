@@ -137,6 +137,12 @@ public class GameBootstrap : MonoBehaviour
         {
             gameObject.AddComponent<DishSoundPlayer>();
         }
+
+        // 皿がきれいになったときの、きらきらエフェクトと効果音
+        if (GetComponent<CleanSparkleEffect>() == null)
+        {
+            gameObject.AddComponent<CleanSparkleEffect>();
+        }
     }
 
     private Material CreateFloor()
