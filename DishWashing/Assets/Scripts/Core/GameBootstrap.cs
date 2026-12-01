@@ -60,6 +60,12 @@ public class GameBootstrap : MonoBehaviour
     [Tooltip("スポンジを最初に置く場所（シンクの右手前）")]
     [SerializeField] private Vector3 spongeHomePosition = new Vector3(0.25f, 0f, -0.4f);
 
+    [Header("手（仮の見た目）")]
+    [SerializeField] private Color skinColor = new Color(0.96f, 0.78f, 0.64f);
+    [SerializeField] private Color sleeveColor = new Color(0.25f, 0.4f, 0.75f);
+    [Tooltip("何も持っていない左手を休ませる位置")]
+    [SerializeField] private Vector3 leftHandRestPosition = new Vector3(-0.45f, 0.3f, -0.6f);
+
     [Header("カメラ（仮：固定か可動かは未決定）")]
     [SerializeField] private Vector3 cameraPosition = new Vector3(0f, 1.5f, -1.5f);
     [SerializeField] private Vector3 cameraLookAt = new Vector3(0f, 0.15f, 0f);
@@ -94,6 +100,12 @@ public class GameBootstrap : MonoBehaviour
         // スポンジ（右手でつかむ。持つ処理は DishGrabber）
         DishGrabber grabber = GetComponent<DishGrabber>();
         Sponge.Create(transform, spongeHomePosition, grabber, sink, spongeState, upgrades, baseMaterial);
+
+        // 手の見た目（左手・右手）
+        Material skin = MakeMaterial(baseMaterial, skinColor);
+        Material sleeve = MakeMaterial(baseMaterial, sleeveColor);
+        HandVisual.Create(transform, true, grabber.LeftHand, grabber.targetCamera, leftHandRestPosition, skin, sleeve);
+        HandVisual.Create(transform, false, grabber.RightHand, grabber.targetCamera, leftHandRestPosition, skin, sleeve);
 
         Canvas canvas = UIFactory.CreateCanvas(transform);
         MoneyDisplay.Create(canvas, wallet);

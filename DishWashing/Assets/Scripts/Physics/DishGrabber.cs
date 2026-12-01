@@ -51,6 +51,12 @@ public class DishGrabber : MonoBehaviour
     private readonly HandSlot leftHand = new HandSlot("左手");
     private readonly HandSlot rightHand = new HandSlot("右手");
 
+    /// <summary>左手（手の見た目 HandVisual が読む）</summary>
+    public HandSlot LeftHand => leftHand;
+
+    /// <summary>右手（手の見た目 HandVisual が読む）</summary>
+    public HandSlot RightHand => rightHand;
+
     /// <summary>左手で持っている皿（なければ null）</summary>
     public Dish LeftDish => leftHand.Dish;
 
