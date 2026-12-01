@@ -45,6 +45,7 @@ public class DishGrabber : MonoBehaviour
 
     // つかんでいる皿（つかんでいなければ null）
     private Rigidbody held;
+    private Dish heldDish;
     private float holdHeight;
     private Vector3 targetPoint;
     private bool hasTarget;
@@ -107,11 +108,16 @@ public class DishGrabber : MonoBehaviour
 
     private void TryGrab(Ray ray)
     {
-        if (!Physics.Raycast(ray, out RaycastHit hit, maxGrabDistance)) return;
+        // シンクやラックの見えない判定(トリガー)に当たると皿をつかめないので、トリガーは無視する
+        if (!Physics.Raycast(ray, out RaycastHit hit, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
         if (hit.rigidbody == null) return;
-        if (hit.rigidbody.GetComponent<Dish>() == null) return; // 床などはつかまない
+
+        Dish dish = hit.rigidbody.GetComponent<Dish>();
+        if (dish == null) return; // 床などはつかまない
 
         held = hit.rigidbody;
+        heldDish = dish;
+        heldDish.IsHeld = true;
         holdHeight = Mathf.Clamp(hit.point.y + liftHeight, minHoldHeight, maxHoldHeight);
         hasTarget = false;
 
@@ -131,7 +137,12 @@ public class DishGrabber : MonoBehaviour
         // 速度はそのまま残す。これで「振って離すと飛ぶ」になる
         held.useGravity = savedUseGravity;
         held.angularDamping = savedAngularDamping;
+        if (heldDish != null)
+        {
+            heldDish.IsHeld = false;
+        }
         held = null;
+        heldDish = null;
         hasTarget = false;
     }
 
