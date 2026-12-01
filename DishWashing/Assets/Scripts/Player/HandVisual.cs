@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// 手の見た目（仮）。箱を組み合わせた手のひら・指・親指・袖でできている。当たり判定はない。
 /// ・物を持っているとき：皿なら手前の縁、スポンジなら上から包む位置に来て、指を曲げる
 /// ・右手が空のとき：マウスカーソルの位置に浮かぶ（右手＝カーソル）
-/// ・左手が空のとき：決まった休み位置に置いておく
+/// ・左手が空のとき：決まった休み位置に置いておく。スペースキーを押している間はカーソルの所へ伸ばす
 /// 位置はなめらかに追いかける（ぴったり張り付くと機械っぽく見えるため）。
 /// </summary>
 public class HandVisual : MonoBehaviour
@@ -122,11 +122,14 @@ public class HandVisual : MonoBehaviour
             targetPosition = dishCenter + new Vector3(side * radius * 0.4f, 0.018f, -radius * 0.95f);
             targetCurl = 1f;
         }
-        else if (!isLeft && TryGetCursorPoint(out Vector3 cursor))
+        else if ((!isLeft || slot.IsReaching) && TryGetCursorPoint(out Vector3 cursor))
         {
-            // 空の右手：カーソルの位置に浮かぶ（指先がカーソルに来るよう、少し手前に置く）
-            targetPosition = cursor + new Vector3(0f, 0f, -PalmLength * 0.5f);
-            targetCurl = 0.15f;
+            // 空の右手、またはつかもうとしている左手：カーソルの位置に浮かぶ。
+            // 指先がカーソルに来るよう少し手前に置き、両手が重ならないよう左右に少しずらす
+            float side = isLeft ? -1f : 1f;
+            targetPosition = cursor + new Vector3(side * 0.05f, 0f, -PalmLength * 0.5f);
+            // つかもうとしている間は、指を少し曲げて「つかむ構え」にする
+            targetCurl = slot.IsReaching ? 0.4f : 0.15f;
         }
         else
         {

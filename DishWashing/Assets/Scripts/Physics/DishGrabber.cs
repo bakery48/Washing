@@ -4,8 +4,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 左手と右手で物をつかんで運ぶ。
-/// ・左手 = スペースキー：押したとき、マウスカーソルの下の皿をつかむ。離すと離す
-/// ・右手 = マウスの左ボタン：押したとき、カーソルの下のスポンジか皿をつかむ。離すと離す
+/// ・左手 = スペースキー：押している間、カーソルの所へ手を伸ばし、カーソルの下に来た皿をつかむ。離すと離す
+/// ・右手 = マウスの左ボタン：押している間、カーソルの下に来たスポンジか皿をつかむ。離すと離す
 /// ・カーソルで動かすのは、右手で持っている物。右手が空いているときだけ、左手の皿がカーソルについてくる
 /// ・カーソルで動かしていない方の手の物は、その場で止まる（左手の皿を止めて、右手のスポンジでこする）
 /// ・持っている物はホイールで高さを変えられる。離すとその時の速度で飛んでいく
@@ -48,12 +48,18 @@ public class DishGrabber : MonoBehaviour
     [Tooltip("物を探す距離(m)")]
     [SerializeField] private float maxGrabDistance = 50f;
 
+    [Tooltip("つかむ判定の太さ(m)。カーソルが物の端に少しかかっているだけでもつかめるように")]
+    [SerializeField] private float grabRadius = 0.03f;
+
     [Header("調査用")]
     [Tooltip("オンにすると、つかもうとしたときに何に当たったかを Console に出す")]
     [SerializeField] private bool debugLog = true;
 
     private readonly HandSlot leftHand = new HandSlot("左手");
     private readonly HandSlot rightHand = new HandSlot("右手");
+
+    // 右手のボタンを UI の上で押し始めたか（そのまま動かしても、つかまないようにする）
+    private bool rightPressStartedOnUI;
 
     /// <summary>左手（手の見た目 HandVisual が読む）</summary>
     public HandSlot LeftHand => leftHand;
@@ -88,8 +94,13 @@ public class DishGrabber : MonoBehaviour
 
         Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
 
-        // 左手：スペースキー。皿だけつかむ
-        if (keyboard.spaceKey.wasPressedThisFrame)
+        // 左手：スペースキー。押している間、空いていればカーソルの下の皿をつかもうとし続ける
+        if (keyboard.spaceKey.wasPressedThisFrame && debugLog)
+        {
+            LogHits(leftHand, ray);
+        }
+        bool leftReaching = keyboard.spaceKey.isPressed && !leftHand.IsHolding;
+        if (leftReaching)
         {
             TryGrab(leftHand, rightHand, ray, false);
         }
@@ -97,9 +108,19 @@ public class DishGrabber : MonoBehaviour
         {
             leftHand.Release();
         }
+        leftHand.IsReaching = keyboard.spaceKey.isPressed && !leftHand.IsHolding;
 
-        // 右手：マウスの左ボタン。スポンジか皿をつかむ。UI のボタンを押したときはつかまない
-        if (mouse.leftButton.wasPressedThisFrame && !IsPointerOverUI())
+        // 右手：マウスの左ボタン。スポンジか皿をつかむ。
+        // UI のボタンの上で押し始めたときは、ボタンを押しただけなので、つかまない
+        if (mouse.leftButton.wasPressedThisFrame)
+        {
+            rightPressStartedOnUI = IsPointerOverUI();
+            if (debugLog && !rightPressStartedOnUI)
+            {
+                LogHits(rightHand, ray);
+            }
+        }
+        if (mouse.leftButton.isPressed && !rightPressStartedOnUI && !rightHand.IsHolding)
         {
             TryGrab(rightHand, leftHand, ray, true);
         }
@@ -107,6 +128,7 @@ public class DishGrabber : MonoBehaviour
         {
             rightHand.Release();
         }
+        rightHand.IsReaching = mouse.leftButton.isPressed && !rightPressStartedOnUI && !rightHand.IsHolding;
 
         // カーソルで動かす手を決める。右手で何か持っていれば右手、なければ左手
         HandSlot active = rightHand.IsHolding ? rightHand : (leftHand.IsHolding ? leftHand : null);
@@ -161,15 +183,7 @@ public class DishGrabber : MonoBehaviour
     {
         if (hand.IsHolding) return;
 
-        // シンクやラックの見えない判定(トリガー)に当たるとつかめないので、トリガーは無視する。
-        // 手前から順に調べ、もう片方の手が持っている物は飛ばす
-        RaycastHit[] hits = Physics.RaycastAll(ray, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-        if (debugLog)
-        {
-            LogHits(hand, hits);
-        }
+        RaycastHit[] hits = CastFromCursor(ray);
 
         foreach (RaycastHit hit in hits)
         {
@@ -187,9 +201,21 @@ public class DishGrabber : MonoBehaviour
         }
     }
 
-    // 調査用：レイが当たった物を手前から順に Console に出す
-    private static void LogHits(HandSlot hand, RaycastHit[] hits)
+    /// <summary>
+    /// カーソルから少し太いレイ（球を飛ばす）を出し、当たった物を手前から順に返す。
+    /// シンクやラックの見えない判定(トリガー)は無視する。
+    /// </summary>
+    private RaycastHit[] CastFromCursor(Ray ray)
     {
+        RaycastHit[] hits = Physics.SphereCastAll(ray, grabRadius, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        return hits;
+    }
+
+    // 調査用：押した瞬間に、カーソルから出したレイが当たった物を手前から順に Console に出す
+    private void LogHits(HandSlot hand, Ray ray)
+    {
+        RaycastHit[] hits = CastFromCursor(ray);
         string names = "";
         for (int i = 0; i < hits.Length && i < 5; i++)
         {

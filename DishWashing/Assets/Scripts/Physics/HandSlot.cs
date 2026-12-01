@@ -31,6 +31,9 @@ public class HandSlot
     /// <summary>Target が決まっているか（つかんだ直後はまだ決まっていない）</summary>
     public bool HasTarget;
 
+    /// <summary>空の手でつかもうとしている最中か（ボタンを押しているが、まだ何も持っていない）。手の見た目が使う</summary>
+    public bool IsReaching;
+
     /// <summary>その場で止めているか（もう片方の手をカーソルで動かしている間）</summary>
     public bool IsFrozen { get; private set; }
 
