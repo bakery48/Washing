@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// 皿1枚に付けるコンポーネント。
 /// ・つかめる皿である目印
-/// ・汚れの状態（1 = 真っ汚れ 〜 0 = きれい）と、それに合わせた色
+/// ・汚れの種類と汚れ具合（1 = 真っ汚れ 〜 0 = きれい）、それに合わせた色
 /// ・画面外に落ちたときの復帰、ラックに置かれた後の「汚れた皿として山に戻る」処理
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -12,14 +12,20 @@ public class Dish : MonoBehaviour
     [Tooltip("この高さより下に落ちたら、山の上に戻す")]
     public float fallLimitY = -3f;
 
-    [Tooltip("山に戻すときの位置（DishFactory が設定する）")]
-    public Vector3 respawnPosition = new Vector3(0f, 1f, 0f);
+    [Tooltip("戻す先の皿の山（DishPile が設定する）")]
+    public DishPile pile;
 
     [Tooltip("きれいなときの色")]
     public Color cleanColor = new Color(0.95f, 0.95f, 0.92f);
 
-    [Tooltip("汚れているときの色")]
+    [Tooltip("普通の汚れの色")]
     public Color dirtyColor = new Color(0.45f, 0.33f, 0.2f);
+
+    [Tooltip("油汚れの色")]
+    public Color oilColor = new Color(0.9f, 0.7f, 0.1f);
+
+    /// <summary>汚れの種類</summary>
+    public DirtType DirtType { get; private set; } = DirtType.Normal;
 
     /// <summary>汚れ具合。1 = 真っ汚れ、0 = きれい</summary>
     public float Dirt { get; private set; } = 1f;
@@ -69,6 +75,17 @@ public class Dish : MonoBehaviour
         }
     }
 
+    /// <summary>汚れの種類を決めて、真っ汚れの状態にする（生成直後に DishPile が呼ぶ）</summary>
+    public void SetDirt(DirtType type)
+    {
+        DirtType = type;
+        Dirt = 1f;
+        if (ownMaterial != null)
+        {
+            UpdateColor();
+        }
+    }
+
     /// <summary>汚れを amount だけ落とす（シンクが呼ぶ）</summary>
     public void Clean(float amount)
     {
@@ -78,29 +95,28 @@ public class Dish : MonoBehaviour
         UpdateColor();
     }
 
-    /// <summary>汚れた状態に戻して、皿の山の上に落とす（ラックでお金になった後に呼ばれる）</summary>
-    public void ResetAsDirty()
+    /// <summary>新しい汚れ方の汚れた皿に戻して、皿の山の上に落とす（ラックでお金になった後に呼ばれる）</summary>
+    public void ResetAsDirty(DirtType type)
     {
-        Dirt = 1f;
         IsHeld = false;
-        UpdateColor();
+        SetDirt(type);
         MoveToPile();
     }
 
     private void MoveToPile()
     {
-        // 同じ場所に重ねて出すと弾け飛ぶので、少しだけ水平にずらす
-        Vector3 jitter = new Vector3(Random.Range(-0.02f, 0.02f), 0f, Random.Range(-0.02f, 0.02f));
+        if (pile == null) return;
 
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
-        body.position = respawnPosition + jitter;
+        body.position = pile.GetDropPosition();
         body.rotation = Quaternion.identity;
     }
 
     private void UpdateColor()
     {
-        // 汚れ 1 → dirtyColor、汚れ 0 → cleanColor の間をなめらかに変える
-        ownMaterial.color = Color.Lerp(cleanColor, dirtyColor, Dirt);
+        // 汚れ 1 → 汚れの色、汚れ 0 → きれいな色 の間をなめらかに変える
+        Color dirtColor = DirtType == DirtType.Oil ? oilColor : dirtyColor;
+        ownMaterial.color = Color.Lerp(cleanColor, dirtColor, Dirt);
     }
 }

@@ -16,8 +16,8 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private float floorSize = 4f;
     [SerializeField] private Color floorColor = new Color(0.45f, 0.47f, 0.5f);
 
+    // 皿の枚数は強化で増えるので、GameBalance.DishCountBase で決めている
     [Header("皿")]
-    [SerializeField] private int dishCount = 10;
     [Tooltip("直径(m)。一般的な平皿は 0.2〜0.27 くらい")]
     [SerializeField] private float dishDiameter = 0.25f;
     [Tooltip("厚み(m)。薄すぎると物理が不安定になるので、本物より少し厚めにしている")]
@@ -32,19 +32,18 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private Vector3 dishPilePosition = new Vector3(-0.75f, 0f, 0f);
     [Tooltip("きれいな皿の色")]
     [SerializeField] private Color dishColor = new Color(0.95f, 0.95f, 0.92f);
-    [Tooltip("汚れた皿の色")]
+    [Tooltip("普通の汚れの色")]
     [SerializeField] private Color dirtyDishColor = new Color(0.45f, 0.33f, 0.2f);
+    [Tooltip("油汚れの色")]
+    [SerializeField] private Color oilDishColor = new Color(0.9f, 0.7f, 0.1f);
 
     [Header("皿の物理素材")]
     [Range(0f, 1f)] [SerializeField] private float dishFriction = 0.4f;
     [Range(0f, 1f)] [SerializeField] private float dishBounciness = 0.1f;
 
     [Header("シンク")]
+    // シンクの広さは強化で変わるので、GameBalance.SinkWidth / SinkDepth で決めている
     [SerializeField] private Vector3 sinkPosition = new Vector3(0f, 0f, 0.05f);
-    [Tooltip("内側の幅(m)（左右）")]
-    [SerializeField] private float sinkWidth = 0.6f;
-    [Tooltip("内側の奥行き(m)（前後）")]
-    [SerializeField] private float sinkDepth = 0.45f;
     [Tooltip("壁の高さ(m)")]
     [SerializeField] private float sinkWallHeight = 0.15f;
     [SerializeField] private Color sinkColor = new Color(0.75f, 0.78f, 0.8f);
@@ -60,12 +59,16 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private Vector3 cameraPosition = new Vector3(0f, 1.5f, -1.5f);
     [SerializeField] private Vector3 cameraLookAt = new Vector3(0f, 0.15f, 0f);
 
-    // 所持金（数値層）。ラックが増やし、画面表示が読む
+    // ---- 数値層 ----
+    // 所持金。ラックが増やし、強化の購入で減り、画面表示が読む
     private Wallet wallet;
+    // 強化のレベル。シンク・皿の山・強化ボタンが読む
+    private Upgrades upgrades;
 
     private void Start()
     {
         wallet = new Wallet();
+        upgrades = new Upgrades();
 
         SetupCamera();
         SetupLight();
@@ -76,11 +79,13 @@ public class GameBootstrap : MonoBehaviour
         Material baseMaterial = CreateFloor();
         CreateDishPile(baseMaterial);
 
-        Sink.Create(transform, sinkPosition, sinkWidth, sinkDepth, sinkWallHeight,
-            MakeMaterial(baseMaterial, sinkColor), MakeMaterial(baseMaterial, waterColor));
+        Sink.Create(transform, sinkPosition, sinkWallHeight,
+            MakeMaterial(baseMaterial, sinkColor), MakeMaterial(baseMaterial, waterColor), upgrades);
         Rack.Create(transform, rackPosition, rackWidth, rackDepth, MakeMaterial(baseMaterial, rackColor), wallet);
 
-        MoneyDisplay.Create(transform, wallet);
+        Canvas canvas = UIFactory.CreateCanvas(transform);
+        MoneyDisplay.Create(canvas, wallet);
+        UpgradePanel.Create(canvas, upgrades, wallet);
     }
 
     /// <summary>元のマテリアルを複製して色だけ変える</summary>
@@ -153,35 +158,27 @@ public class GameBootstrap : MonoBehaviour
 
     private void CreateDishPile(Material baseMaterial)
     {
-        Transform pileParent = new GameObject("Dishes").transform;
-        pileParent.SetParent(transform, false);
-
-        // 皿の色は Dish が汚れ具合に合わせて変えるので、ここでは元になるマテリアルだけ渡す
-        Material dishMaterial = MakeMaterial(baseMaterial, dishColor);
+        GameObject pileObject = new GameObject("Dish Pile");
+        pileObject.transform.SetParent(transform, false);
+        pileObject.transform.position = dishPilePosition;
+        DishPile pile = pileObject.AddComponent<DishPile>();
 
         PhysicsMaterial dishPhysics = new PhysicsMaterial("Dish");
         dishPhysics.dynamicFriction = dishFriction;
         dishPhysics.staticFriction = dishFriction;
         dishPhysics.bounciness = dishBounciness;
 
-        // 落ちた皿を戻す位置：山のてっぺんより少し上
-        float pileHeight = dishCount * (dishThickness + stackGap);
-        Vector3 respawn = new Vector3(dishPilePosition.x, pileHeight + 0.5f, dishPilePosition.z);
+        pile.dishDiameter = dishDiameter;
+        pile.dishThickness = dishThickness;
+        pile.dishMass = dishMass;
+        pile.stackGap = stackGap;
+        // 皿の色は Dish が汚れ具合に合わせて変えるので、ここでは元になるマテリアルだけ渡す
+        pile.dishMaterial = MakeMaterial(baseMaterial, dishColor);
+        pile.dishPhysics = dishPhysics;
+        pile.cleanColor = dishColor;
+        pile.dirtyColor = dirtyDishColor;
+        pile.oilColor = oilDishColor;
 
-        for (int i = 0; i < dishCount; i++)
-        {
-            // 下から順に積む。少しだけ水平にずらして、手で積んだような山にする
-            float y = dishThickness * 0.5f + i * (dishThickness + stackGap);
-            Vector3 jitter = new Vector3(Random.Range(-0.01f, 0.01f), 0f, Random.Range(-0.01f, 0.01f));
-            Vector3 position = new Vector3(dishPilePosition.x, y, dishPilePosition.z) + jitter;
-
-            Dish dish = DishFactory.CreateDish(
-                position, dishDiameter, dishThickness, dishMass,
-                dishMaterial, dishPhysics, pileParent);
-            dish.name = "Dish " + (i + 1);
-            dish.respawnPosition = respawn;
-            dish.cleanColor = dishColor;
-            dish.dirtyColor = dirtyDishColor;
-        }
+        pile.Build(upgrades);
     }
 }
