@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// ゲームの起動役。シーンに置く唯一のコンポーネント。
@@ -64,11 +65,14 @@ public class GameBootstrap : MonoBehaviour
     private Wallet wallet;
     // 強化のレベル。シンク・皿の山・強化ボタンが読む
     private Upgrades upgrades;
+    // スポンジに残っている洗剤の量
+    private SpongeState spongeState;
 
     private void Start()
     {
         wallet = new Wallet();
         upgrades = new Upgrades();
+        spongeState = new SpongeState(CleaningRules.SpongeCapacity(upgrades));
 
         SetupCamera();
         SetupLight();
@@ -79,13 +83,36 @@ public class GameBootstrap : MonoBehaviour
         Material baseMaterial = CreateFloor();
         CreateDishPile(baseMaterial);
 
-        Sink.Create(transform, sinkPosition, sinkWallHeight,
+        Sink sink = Sink.Create(transform, sinkPosition, sinkWallHeight,
             MakeMaterial(baseMaterial, sinkColor), MakeMaterial(baseMaterial, waterColor), upgrades);
         Rack.Create(transform, rackPosition, rackWidth, rackDepth, MakeMaterial(baseMaterial, rackColor), wallet);
 
+        // 右手のスポンジ（左手は DishGrabber）
+        DishGrabber grabber = GetComponent<DishGrabber>();
+        Sponge.Create(transform, grabber.targetCamera, grabber, sink, spongeState, upgrades, baseMaterial);
+
         Canvas canvas = UIFactory.CreateCanvas(transform);
         MoneyDisplay.Create(canvas, wallet);
+        SpongeStatusDisplay.Create(canvas, spongeState);
         UpgradePanel.Create(canvas, upgrades, wallet);
+        CreateControlsHint(canvas);
+    }
+
+    /// <summary>画面左下に操作説明を出す</summary>
+    private static void CreateControlsHint(Canvas canvas)
+    {
+        Text hint = UIFactory.CreateText("Controls Hint", canvas.transform, 26, TextAnchor.LowerLeft);
+        RectTransform rect = hint.rectTransform;
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(0f, 0f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.anchoredPosition = new Vector2(32f, 24f);
+        rect.sizeDelta = new Vector2(1100f, 200f);
+        hint.text =
+            "スペース押しっぱなし：皿をつかむ（左手）　ホイール：持つ高さ\n" +
+            "左クリック押しっぱなし：皿を止めてスポンジでこする（右手）\n" +
+            "スポンジを緑のボトルに近づける：洗剤を補充\n" +
+            "浸ける → こすって泡 → 蛇口の水ですすぐ → ラックへ";
     }
 
     /// <summary>元のマテリアルを複製して色だけ変える</summary>
@@ -184,6 +211,7 @@ public class GameBootstrap : MonoBehaviour
         pile.cleanColor = dishColor;
         pile.dirtyColor = dirtyDishColor;
         pile.oilColor = oilDishColor;
+        pile.foamMaterial = MakeMaterial(baseMaterial, Color.white);
 
         pile.Build(upgrades);
     }

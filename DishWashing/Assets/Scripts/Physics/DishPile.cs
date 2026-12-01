@@ -17,6 +17,7 @@ public class DishPile : MonoBehaviour
     [HideInInspector] public Color cleanColor;
     [HideInInspector] public Color dirtyColor;
     [HideInInspector] public Color oilColor;
+    [HideInInspector] public Material foamMaterial;
 
     [Tooltip("山のてっぺんから、どれだけ上に皿を落とすか(m)")]
     [SerializeField] private float dropHeight = 0.35f;
@@ -108,6 +109,7 @@ public class DishPile : MonoBehaviour
         dish.cleanColor = cleanColor;
         dish.dirtyColor = dirtyColor;
         dish.oilColor = oilColor;
+        dish.SetupFoam(foamMaterial);
         dish.SetDirt(CleaningRules.RollDirtType(Random.value));
         dishes.Add(dish);
     }
