@@ -4,9 +4,9 @@
 /// </summary>
 public enum DirtType
 {
-    /// <summary>普通の汚れ。浸けてもこすっても落ちる</summary>
+    /// <summary>普通の汚れ</summary>
     Normal,
 
-    /// <summary>油汚れ。洗剤がないとほぼ落ちない</summary>
+    /// <summary>油汚れ。洗剤をたくさん使い、こすっても落ちにくい。そのぶん高く売れる</summary>
     Oil,
 }

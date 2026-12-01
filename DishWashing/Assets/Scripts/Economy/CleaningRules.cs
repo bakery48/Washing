@@ -1,34 +1,51 @@
 /// <summary>
-/// 汚れの種類と強化の組み合わせで、「どれだけ落ちやすいか」「いくらで売れるか」を決める（数値層）。
+/// 汚れの種類と強化の組み合わせで、「どれだけ落ちやすいか」「洗剤をどれだけ使うか」「いくらで売れるか」を決める（数値層）。
 /// 汚れを「体力が多いだけの色違い」にしないため、種類ごとの落とし方の違いはここにまとめる。
 /// </summary>
 public static class CleaningRules
 {
     /// <summary>
-    /// 汚れの種類ごとの落ちやすさの倍率（浸け置き・こする の両方に掛かる）。
+    /// 汚れの種類ごとの、こすったときの落ちやすさの倍率。
     /// </summary>
-    public static float DirtMultiplier(DirtType type, Upgrades upgrades)
+    public static float ScrubDirtMultiplier(DirtType type)
     {
         switch (type)
         {
             case DirtType.Oil:
-                // 油汚れ：洗剤がないとほぼ落ちない
-                bool hasDetergent = upgrades.GetLevel(UpgradeId.Detergent) > 0;
-                return hasDetergent ? GameBalance.OilCleanWithDetergent : GameBalance.OilCleanWithoutDetergent;
-
+                return GameBalance.OilScrubMultiplier;
             default:
                 return 1f;
         }
     }
 
     /// <summary>
-    /// 道具による「こする」効率の倍率。浸け置きには効かない。
+    /// この汚れの皿を洗い始めるときに使う洗剤の量（枚数ぶん）。
+    /// </summary>
+    public static int DetergentUse(DirtType type)
+    {
+        switch (type)
+        {
+            case DirtType.Oil:
+                return GameBalance.OilDetergentUse;
+            default:
+                return GameBalance.NormalDetergentUse;
+        }
+    }
+
+    /// <summary>
+    /// 道具による「こする」効率の倍率。
     /// </summary>
     public static float ScrubMultiplier(Upgrades upgrades)
     {
-        int level = upgrades.GetLevel(UpgradeId.Tool);
-        float[] table = GameBalance.ToolScrubMultiplier;
-        return table[System.Math.Min(level, table.Length - 1)];
+        return Pick(GameBalance.ToolScrubMultiplier, upgrades.GetLevel(UpgradeId.Tool));
+    }
+
+    /// <summary>
+    /// スポンジに1回洗剤をつけたときに洗える枚数。
+    /// </summary>
+    public static int SpongeCapacity(Upgrades upgrades)
+    {
+        return Pick(GameBalance.SpongeCapacity, upgrades.GetLevel(UpgradeId.Detergent));
     }
 
     /// <summary>
@@ -52,5 +69,13 @@ public static class CleaningRules
     public static DirtType RollDirtType(float random01)
     {
         return random01 < GameBalance.OilChance ? DirtType.Oil : DirtType.Normal;
+    }
+
+    // レベルに対応する値を表から取り出す。表より大きいレベルなら最後の値
+    private static T Pick<T>(T[] table, int level)
+    {
+        if (level < 0) level = 0;
+        if (level >= table.Length) level = table.Length - 1;
+        return table[level];
     }
 }
