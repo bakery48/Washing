@@ -48,6 +48,10 @@ public class DishGrabber : MonoBehaviour
     [Tooltip("物を探す距離(m)")]
     [SerializeField] private float maxGrabDistance = 50f;
 
+    [Header("調査用")]
+    [Tooltip("オンにすると、つかもうとしたときに何に当たったかを Console に出す")]
+    [SerializeField] private bool debugLog = true;
+
     private readonly HandSlot leftHand = new HandSlot("左手");
     private readonly HandSlot rightHand = new HandSlot("右手");
 
@@ -62,6 +66,15 @@ public class DishGrabber : MonoBehaviour
 
     /// <summary>右手で持っているスポンジ（なければ null）</summary>
     public Sponge RightSponge => rightHand.Sponge;
+
+    private void Start()
+    {
+        // 日本語入力(IME)がオンだと、スペースキーが変換に使われて左手が反応しないことがあるので、ゲーム中は切る
+        if (Keyboard.current != null)
+        {
+            Keyboard.current.SetIMEEnabled(false);
+        }
+    }
 
     private void Update()
     {
@@ -153,6 +166,11 @@ public class DishGrabber : MonoBehaviour
         RaycastHit[] hits = Physics.RaycastAll(ray, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
+        if (debugLog)
+        {
+            LogHits(hand, hits);
+        }
+
         foreach (RaycastHit hit in hits)
         {
             Rigidbody body = hit.rigidbody;
@@ -167,6 +185,18 @@ public class DishGrabber : MonoBehaviour
             hand.Grab(body, holdHeight, heldAngularDamping);
             return;
         }
+    }
+
+    // 調査用：レイが当たった物を手前から順に Console に出す
+    private static void LogHits(HandSlot hand, RaycastHit[] hits)
+    {
+        string names = "";
+        for (int i = 0; i < hits.Length && i < 5; i++)
+        {
+            names += (i > 0 ? " → " : "") + hits[i].collider.name;
+        }
+        if (hits.Length == 0) names = "（何にも当たらなかった）";
+        Debug.Log("[" + hand.Name + "] つかもうとした。レイが当たった物: " + names);
     }
 
     private static bool IsPointerOverUI()

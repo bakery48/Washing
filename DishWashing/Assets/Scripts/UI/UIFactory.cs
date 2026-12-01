@@ -61,7 +61,10 @@ public static class UIFactory
         if (Object.FindAnyObjectByType<EventSystem>() != null) return;
 
         GameObject eventSystemObject = new GameObject("EventSystem");
-        eventSystemObject.AddComponent<EventSystem>();
+        EventSystem eventSystem = eventSystemObject.AddComponent<EventSystem>();
+        // キーボードでボタンを選んだり押したりする機能を切る。
+        // 切らないと、クリックしたボタンが選ばれたまま残り、スペースキー（左手）でそのボタンが押されてしまう
+        eventSystem.sendNavigationEvents = false;
         eventSystemObject.AddComponent<InputSystemUIInputModule>();
     }
 

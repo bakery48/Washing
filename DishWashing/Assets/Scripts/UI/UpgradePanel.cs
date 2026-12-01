@@ -83,6 +83,12 @@ public class UpgradePanel : MonoBehaviour
     {
         // 成功するとお金と強化レベルが変わり、イベント経由で Refresh が呼ばれる
         upgrades.TryBuy(id, wallet);
+
+        // 押したボタンが「選ばれた状態」で残らないようにする（スペースキーで押されてしまうのを防ぐ）
+        if (UnityEngine.EventSystems.EventSystem.current != null)
+        {
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        }
     }
 
     private void OnMoneyChanged(double money)
