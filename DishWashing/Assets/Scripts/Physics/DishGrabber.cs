@@ -4,11 +4,11 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 左手と右手で物をつかんで運ぶ。
-/// ・左手 = スペースキー：押している間、カーソルの所へ手を伸ばし、カーソルの下に来た皿をつかむ。離すと離す
-/// ・右手 = マウスの左ボタン：押している間、カーソルの下に来たスポンジか皿をつかむ。離すと離す
-/// ・カーソルで動かすのは、右手で持っている物。右手が空いているときだけ、左手の皿がカーソルについてくる
-/// ・カーソルで動かしていない方の手の物は、その場で止まる（左手の皿を止めて、右手のスポンジでこする）
-/// ・持っている物はホイールで高さを変えられる。離すとその時の速度で飛んでいく
+/// ・左手 = スペースキー：押している間、カーソルの所へ手を伸ばし、カーソルの下に来た皿をつかむ。
+///   つかんだ皿は少し持ち上げて、その場で止めて持つ（カーソルにはついてこない）。離すと落ちる
+/// ・右手 = マウスの左ボタン：押している間、カーソルの下に来たスポンジか皿をつかみ、カーソルで運ぶ。離すと離す
+/// ・左手の皿を右手のスポンジでこする。皿を運ぶのは右手
+/// ・右手で持っている物はホイールで高さを変えられる。離すとその時の速度で飛んでいく
 ///
 /// 皿の位置を直接書き換えるとほかの皿をすり抜けるので、「目標位置に向かう速度」を毎回与えて動かしている。
 /// （クラス名が DishGrabber のままなのは、シーンに保存済みのコンポーネントを付け直さずに済むようにするため）
@@ -37,6 +37,9 @@ public class DishGrabber : MonoBehaviour
 
     [Tooltip("ホイール1目盛りで変わる高さ(m)")]
     [SerializeField] private float scrollStep = 0.05f;
+
+    [Tooltip("左手で皿をつかんだとき、つかんだ場所からどれだけ持ち上げて止めるか(m)")]
+    [SerializeField] private float leftLiftHeight = 0.12f;
 
     [Tooltip("左手の皿をスポンジでこするとき、スポンジを皿の上面からどれだけ上に持つか(m)")]
     [SerializeField] private float spongeAboveDish = 0.035f;
@@ -130,10 +133,8 @@ public class DishGrabber : MonoBehaviour
         }
         rightHand.IsReaching = mouse.leftButton.isPressed && !rightPressStartedOnUI && !rightHand.IsHolding;
 
-        // カーソルで動かす手を決める。右手で何か持っていれば右手、なければ左手
-        HandSlot active = rightHand.IsHolding ? rightHand : (leftHand.IsHolding ? leftHand : null);
-        leftHand.SetFrozen(leftHand.IsHolding && active != leftHand);
-        rightHand.SetFrozen(rightHand.IsHolding && active != rightHand);
+        // カーソルで動かすのは右手だけ。左手の皿はつかんだ場所で止まっている（TryGrab で止めている）
+        HandSlot active = rightHand.IsHolding ? rightHand : null;
 
         if (active != null)
         {
@@ -197,6 +198,12 @@ public class DishGrabber : MonoBehaviour
 
             float holdHeight = Mathf.Clamp(hit.point.y + liftHeight, minHoldHeight, maxHoldHeight);
             hand.Grab(body, holdHeight, heldAngularDamping);
+
+            // 左手は、つかんだ場所で少し持ち上げて止める
+            if (hand == leftHand)
+            {
+                hand.FreezeAt(body.worldCenterOfMass + Vector3.up * leftLiftHeight);
+            }
             return;
         }
     }

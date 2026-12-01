@@ -34,7 +34,7 @@ public class HandSlot
     /// <summary>空の手でつかもうとしている最中か（ボタンを押しているが、まだ何も持っていない）。手の見た目が使う</summary>
     public bool IsReaching;
 
-    /// <summary>その場で止めているか（もう片方の手をカーソルで動かしている間）</summary>
+    /// <summary>その場で止めて持っているか（左手の皿）</summary>
     public bool IsFrozen { get; private set; }
 
     private Vector3 frozenPoint;
@@ -85,14 +85,11 @@ public class HandSlot
         IsFrozen = false;
     }
 
-    /// <summary>止めるかどうかを切り替える。止めた瞬間の位置で止まる</summary>
-    public void SetFrozen(bool frozen)
+    /// <summary>指定した位置で止めて持つ（左手でつかんだとき）</summary>
+    public void FreezeAt(Vector3 point)
     {
-        if (frozen && !IsFrozen && Body != null)
-        {
-            frozenPoint = Body.worldCenterOfMass;
-        }
-        IsFrozen = frozen;
+        frozenPoint = point;
+        IsFrozen = true;
     }
 
     /// <summary>目標に向けて引っ張る（FixedUpdate で呼ぶ）</summary>
