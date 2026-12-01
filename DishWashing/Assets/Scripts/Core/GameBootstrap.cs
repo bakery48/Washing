@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// ゲームの起動役。シーンに置く唯一のコンポーネント。
-/// 床・皿・カメラ位置などを、▶ を押したときにすべてコードで作る。
+/// 床・皿・シンク・ラック・UI・カメラ位置などを、▶ を押したときにすべてコードで作る。
+/// 並びは左から「汚れた皿の山 → シンク → ラック」。
 ///
 /// RequireComponent により、エディタでこれを付けると DishGrabber も自動で付く。
 /// （つかみ操作の数値を Inspector で調整・保存できるようにするため）
@@ -25,20 +26,47 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private float dishMass = 0.4f;
     [Tooltip("積むときの皿同士のすき間(m)。0だと生成直後に重なって弾け飛ぶことがある")]
     [SerializeField] private float stackGap = 0.004f;
+    // 名前を pilePosition から変えたのは、M1 でシーンに保存された古い値(0,0,0)ではなく、
+    // この新しい既定値を使わせるため（Inspector に保存された値はコードの既定値より優先される）
     [Tooltip("皿の山の位置（床の上の水平位置）")]
-    [SerializeField] private Vector3 pilePosition = new Vector3(0f, 0f, 0f);
+    [SerializeField] private Vector3 dishPilePosition = new Vector3(-0.75f, 0f, 0f);
+    [Tooltip("きれいな皿の色")]
     [SerializeField] private Color dishColor = new Color(0.95f, 0.95f, 0.92f);
+    [Tooltip("汚れた皿の色")]
+    [SerializeField] private Color dirtyDishColor = new Color(0.45f, 0.33f, 0.2f);
 
     [Header("皿の物理素材")]
     [Range(0f, 1f)] [SerializeField] private float dishFriction = 0.4f;
     [Range(0f, 1f)] [SerializeField] private float dishBounciness = 0.1f;
 
+    [Header("シンク")]
+    [SerializeField] private Vector3 sinkPosition = new Vector3(0f, 0f, 0.05f);
+    [Tooltip("内側の幅(m)（左右）")]
+    [SerializeField] private float sinkWidth = 0.6f;
+    [Tooltip("内側の奥行き(m)（前後）")]
+    [SerializeField] private float sinkDepth = 0.45f;
+    [Tooltip("壁の高さ(m)")]
+    [SerializeField] private float sinkWallHeight = 0.15f;
+    [SerializeField] private Color sinkColor = new Color(0.75f, 0.78f, 0.8f);
+    [SerializeField] private Color waterColor = new Color(0.45f, 0.7f, 0.9f);
+
+    [Header("水切りラック")]
+    [SerializeField] private Vector3 rackPosition = new Vector3(0.75f, 0f, 0f);
+    [SerializeField] private float rackWidth = 0.5f;
+    [SerializeField] private float rackDepth = 0.5f;
+    [SerializeField] private Color rackColor = new Color(0.35f, 0.65f, 0.45f);
+
     [Header("カメラ（仮：固定か可動かは未決定）")]
     [SerializeField] private Vector3 cameraPosition = new Vector3(0f, 1.5f, -1.5f);
     [SerializeField] private Vector3 cameraLookAt = new Vector3(0f, 0.15f, 0f);
 
+    // 所持金（数値層）。ラックが増やし、画面表示が読む
+    private Wallet wallet;
+
     private void Start()
     {
+        wallet = new Wallet();
+
         SetupCamera();
         SetupLight();
         // 皿を作る前に音の係を用意する（生成直後の衝突でも鳴らせるように）
@@ -47,6 +75,20 @@ public class GameBootstrap : MonoBehaviour
         // 床を先に作り、その既定マテリアル(URP の Lit)を皿の色違いマテリアルの元にする
         Material baseMaterial = CreateFloor();
         CreateDishPile(baseMaterial);
+
+        Sink.Create(transform, sinkPosition, sinkWidth, sinkDepth, sinkWallHeight,
+            MakeMaterial(baseMaterial, sinkColor), MakeMaterial(baseMaterial, waterColor));
+        Rack.Create(transform, rackPosition, rackWidth, rackDepth, MakeMaterial(baseMaterial, rackColor), wallet);
+
+        MoneyDisplay.Create(transform, wallet);
+    }
+
+    /// <summary>元のマテリアルを複製して色だけ変える</summary>
+    private static Material MakeMaterial(Material baseMaterial, Color color)
+    {
+        Material material = new Material(baseMaterial);
+        material.color = color;
+        return material;
     }
 
     private void SetupCamera()
@@ -104,9 +146,7 @@ public class GameBootstrap : MonoBehaviour
         MeshRenderer renderer = floor.GetComponent<MeshRenderer>();
         Material baseMaterial = renderer.sharedMaterial;
 
-        Material floorMaterial = new Material(baseMaterial);
-        floorMaterial.color = floorColor;
-        renderer.sharedMaterial = floorMaterial;
+        renderer.sharedMaterial = MakeMaterial(baseMaterial, floorColor);
 
         return baseMaterial;
     }
@@ -116,8 +156,8 @@ public class GameBootstrap : MonoBehaviour
         Transform pileParent = new GameObject("Dishes").transform;
         pileParent.SetParent(transform, false);
 
-        Material dishMaterial = new Material(baseMaterial);
-        dishMaterial.color = dishColor;
+        // 皿の色は Dish が汚れ具合に合わせて変えるので、ここでは元になるマテリアルだけ渡す
+        Material dishMaterial = MakeMaterial(baseMaterial, dishColor);
 
         PhysicsMaterial dishPhysics = new PhysicsMaterial("Dish");
         dishPhysics.dynamicFriction = dishFriction;
@@ -126,20 +166,22 @@ public class GameBootstrap : MonoBehaviour
 
         // 落ちた皿を戻す位置：山のてっぺんより少し上
         float pileHeight = dishCount * (dishThickness + stackGap);
-        Vector3 respawn = new Vector3(pilePosition.x, pileHeight + 0.5f, pilePosition.z);
+        Vector3 respawn = new Vector3(dishPilePosition.x, pileHeight + 0.5f, dishPilePosition.z);
 
         for (int i = 0; i < dishCount; i++)
         {
             // 下から順に積む。少しだけ水平にずらして、手で積んだような山にする
             float y = dishThickness * 0.5f + i * (dishThickness + stackGap);
             Vector3 jitter = new Vector3(Random.Range(-0.01f, 0.01f), 0f, Random.Range(-0.01f, 0.01f));
-            Vector3 position = new Vector3(pilePosition.x, y, pilePosition.z) + jitter;
+            Vector3 position = new Vector3(dishPilePosition.x, y, dishPilePosition.z) + jitter;
 
             Dish dish = DishFactory.CreateDish(
                 position, dishDiameter, dishThickness, dishMass,
                 dishMaterial, dishPhysics, pileParent);
             dish.name = "Dish " + (i + 1);
             dish.respawnPosition = respawn;
+            dish.cleanColor = dishColor;
+            dish.dirtyColor = dirtyDishColor;
         }
     }
 }
