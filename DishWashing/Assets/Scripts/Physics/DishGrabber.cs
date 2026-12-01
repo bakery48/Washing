@@ -1,16 +1,17 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 左手で皿をつかんで運ぶ。左手はスペースキー（右手のマウスはスポンジ。Sponge を参照）。
-/// ・スペースキーを押したとき、マウスカーソルの下にある皿をつかむ
-/// ・押している間、カーソルの指す位置へ皿を引っ張る
-/// ・離すとその時の速度のまま飛んでいく（振って離せば投げられる）
-/// ・つかんでいる間、ホイールで持ち上げる高さを変えられる
-/// ・マウスの左ボタンを押している間は、皿をその場で止める（右手のスポンジでこするため）
+/// 左手と右手で物をつかんで運ぶ。
+/// ・左手 = スペースキー：押したとき、マウスカーソルの下の皿をつかむ。離すと離す
+/// ・右手 = マウスの左ボタン：押したとき、カーソルの下のスポンジか皿をつかむ。離すと離す
+/// ・カーソルで動かすのは、右手で持っている物。右手が空いているときだけ、左手の皿がカーソルについてくる
+/// ・カーソルで動かしていない方の手の物は、その場で止まる（左手の皿を止めて、右手のスポンジでこする）
+/// ・持っている物はホイールで高さを変えられる。離すとその時の速度で飛んでいく
 ///
-/// 皿の位置を直接書き換えるとほかの皿をすり抜けるので、
-/// 「目標位置に向かう速度」を毎回与えて動かしている。
+/// 皿の位置を直接書き換えるとほかの皿をすり抜けるので、「目標位置に向かう速度」を毎回与えて動かしている。
+/// （クラス名が DishGrabber のままなのは、シーンに保存済みのコンポーネントを付け直さずに済むようにするため）
 /// </summary>
 public class DishGrabber : MonoBehaviour
 {
@@ -37,30 +38,24 @@ public class DishGrabber : MonoBehaviour
     [Tooltip("ホイール1目盛りで変わる高さ(m)")]
     [SerializeField] private float scrollStep = 0.05f;
 
+    [Tooltip("左手の皿をスポンジでこするとき、スポンジを皿の上面からどれだけ上に持つか(m)")]
+    [SerializeField] private float spongeAboveDish = 0.035f;
+
     [Header("範囲")]
-    [Tooltip("皿を運べる、原点からの水平距離の上限(m)。地平線方向を指したとき遠くへ飛ばないように")]
+    [Tooltip("物を運べる、原点からの水平距離の上限(m)。地平線方向を指したとき遠くへ飛ばないように")]
     [SerializeField] private float maxReach = 2.5f;
 
-    [Tooltip("皿を探す距離(m)")]
+    [Tooltip("物を探す距離(m)")]
     [SerializeField] private float maxGrabDistance = 50f;
 
-    /// <summary>今つかんでいる皿（つかんでいなければ null）</summary>
-    public Dish HeldDish => heldDish;
+    private readonly HandSlot leftHand = new HandSlot("左手");
+    private readonly HandSlot rightHand = new HandSlot("右手");
 
-    /// <summary>皿をその場で止めているか（スポンジでこすっている最中）</summary>
-    public bool IsFrozen { get; private set; }
+    /// <summary>左手で持っている皿（なければ null）</summary>
+    public Dish LeftDish => leftHand.Dish;
 
-    // つかんでいる皿（つかんでいなければ null）
-    private Rigidbody held;
-    private Dish heldDish;
-    private Vector3 frozenPoint; // 止めているときの位置
-    private float holdHeight;
-    private Vector3 targetPoint;
-    private bool hasTarget;
-
-    // つかむ前の設定。離したときに元に戻す
-    private float savedAngularDamping;
-    private bool savedUseGravity;
+    /// <summary>右手で持っているスポンジ（なければ null）</summary>
+    public Sponge RightSponge => rightHand.Sponge;
 
     private void Update()
     {
@@ -74,41 +69,57 @@ public class DishGrabber : MonoBehaviour
 
         Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
 
-        // 左手：スペースキー
+        // 左手：スペースキー。皿だけつかむ
         if (keyboard.spaceKey.wasPressedThisFrame)
         {
-            TryGrab(ray);
+            TryGrab(leftHand, rightHand, ray, false);
         }
         if (keyboard.spaceKey.wasReleasedThisFrame)
         {
-            Release();
+            leftHand.Release();
         }
 
-        // 右手（スポンジ）を使っている間は、皿をその場で止める
-        bool wantFreeze = held != null && mouse.leftButton.isPressed;
-        if (wantFreeze && !IsFrozen)
+        // 右手：マウスの左ボタン。スポンジか皿をつかむ。UI のボタンを押したときはつかまない
+        if (mouse.leftButton.wasPressedThisFrame && !IsPointerOverUI())
         {
-            frozenPoint = held.worldCenterOfMass;
+            TryGrab(rightHand, leftHand, ray, true);
         }
-        IsFrozen = wantFreeze;
+        if (mouse.leftButton.wasReleasedThisFrame)
+        {
+            rightHand.Release();
+        }
 
-        if (held != null && !IsFrozen)
+        // カーソルで動かす手を決める。右手で何か持っていれば右手、なければ左手
+        HandSlot active = rightHand.IsHolding ? rightHand : (leftHand.IsHolding ? leftHand : null);
+        leftHand.SetFrozen(leftHand.IsHolding && active != leftHand);
+        rightHand.SetFrozen(rightHand.IsHolding && active != rightHand);
+
+        if (active != null)
         {
             // ホイールの値は環境によって 1 だったり 120 だったりするので、向きだけ使う
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
             {
-                holdHeight = Mathf.Clamp(holdHeight + Mathf.Sign(scroll) * scrollStep, minHoldHeight, maxHoldHeight);
+                active.HoldHeight = Mathf.Clamp(active.HoldHeight + Mathf.Sign(scroll) * scrollStep, minHoldHeight, maxHoldHeight);
             }
 
-            // マウスのレイと「高さ holdHeight の水平面」の交点を目標にする
-            Plane holdPlane = new Plane(Vector3.up, new Vector3(0f, holdHeight, 0f));
+            float height = active.HoldHeight;
+
+            // 右手のスポンジで左手の皿をこするときは、スポンジを皿のすぐ上の高さで動かす
+            if (active.Sponge != null && leftHand.Dish != null)
+            {
+                Transform dish = leftHand.Dish.transform;
+                height = leftHand.Body.position.y + dish.lossyScale.y + spongeAboveDish;
+            }
+
+            // カーソルのレイと「その高さの水平面」の交点を目標にする
+            Plane holdPlane = new Plane(Vector3.up, new Vector3(0f, height, 0f));
             if (holdPlane.Raycast(ray, out float enter))
             {
                 Vector3 point = ray.GetPoint(enter);
                 Vector2 flat = Vector2.ClampMagnitude(new Vector2(point.x, point.z), maxReach);
-                targetPoint = new Vector3(flat.x, holdHeight, flat.y);
-                hasTarget = true;
+                active.Target = new Vector3(flat.x, height, flat.y);
+                active.HasTarget = true;
             }
         }
     }
@@ -116,61 +127,51 @@ public class DishGrabber : MonoBehaviour
     private void FixedUpdate()
     {
         // 物理への働きかけは FixedUpdate で行う
-        if (held == null) return;
-        if (!IsFrozen && !hasTarget) return;
-
-        // 目標までのズレに比例した速度を与える。近づくほど遅くなるので行き過ぎにくい
-        // 止めているときは、止めた位置を目標にする（押されてずれても戻る）
-        Vector3 target = IsFrozen ? frozenPoint : targetPoint;
-        Vector3 toTarget = target - held.worldCenterOfMass;
-        Vector3 velocity = Vector3.ClampMagnitude(toTarget * pullGain, maxSpeed);
-        held.linearVelocity = velocity;
+        leftHand.Pull(pullGain, maxSpeed);
+        rightHand.Pull(pullGain, maxSpeed);
     }
 
-    private void TryGrab(Ray ray)
+    /// <summary>
+    /// カーソルの下の物をつかむ。
+    /// </summary>
+    /// <param name="hand">つかむ手</param>
+    /// <param name="otherHand">もう片方の手（同じ物を両手で持たないように調べる）</param>
+    /// <param name="ray">カーソルからのレイ</param>
+    /// <param name="canGrabSponge">スポンジもつかめるか（右手だけ）</param>
+    private void TryGrab(HandSlot hand, HandSlot otherHand, Ray ray, bool canGrabSponge)
     {
-        // シンクやラックの見えない判定(トリガー)に当たると皿をつかめないので、トリガーは無視する
-        if (!Physics.Raycast(ray, out RaycastHit hit, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
-        if (hit.rigidbody == null) return;
+        if (hand.IsHolding) return;
 
-        Dish dish = hit.rigidbody.GetComponent<Dish>();
-        if (dish == null) return; // 床などはつかまない
+        // シンクやラックの見えない判定(トリガー)に当たるとつかめないので、トリガーは無視する。
+        // 手前から順に調べ、もう片方の手が持っている物は飛ばす
+        RaycastHit[] hits = Physics.RaycastAll(ray, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-        held = hit.rigidbody;
-        heldDish = dish;
-        heldDish.IsHeld = true;
-        holdHeight = Mathf.Clamp(hit.point.y + liftHeight, minHoldHeight, maxHoldHeight);
-        hasTarget = false;
-
-        savedAngularDamping = held.angularDamping;
-        savedUseGravity = held.useGravity;
-
-        // 持っている間は重力を切る。毎回速度を上書きするので、重力があると少し垂れ下がるため
-        held.useGravity = false;
-        held.angularDamping = heldAngularDamping;
-        held.WakeUp();
-    }
-
-    private void Release()
-    {
-        if (held == null) return;
-
-        // 速度はそのまま残す。これで「振って離すと飛ぶ」になる
-        held.useGravity = savedUseGravity;
-        held.angularDamping = savedAngularDamping;
-        if (heldDish != null)
+        foreach (RaycastHit hit in hits)
         {
-            heldDish.IsHeld = false;
+            Rigidbody body = hit.rigidbody;
+            if (body == null) continue;
+            if (body == otherHand.Body) continue;
+
+            bool isDish = body.GetComponent<Dish>() != null;
+            bool isSponge = canGrabSponge && body.GetComponent<Sponge>() != null;
+            if (!isDish && !isSponge) continue; // 床などはつかまない
+
+            float holdHeight = Mathf.Clamp(hit.point.y + liftHeight, minHoldHeight, maxHoldHeight);
+            hand.Grab(body, holdHeight, heldAngularDamping);
+            return;
         }
-        held = null;
-        heldDish = null;
-        hasTarget = false;
-        IsFrozen = false;
+    }
+
+    private static bool IsPointerOverUI()
+    {
+        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
     }
 
     private void OnDisable()
     {
-        // コンポーネントが無効になったとき、皿が浮いたまま残らないようにする
-        Release();
+        // コンポーネントが無効になったとき、物が浮いたまま残らないようにする
+        leftHand.Release();
+        rightHand.Release();
     }
 }
