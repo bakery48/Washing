@@ -1,0 +1,65 @@
+# Unity 用 .gitignore（github/gitignore の Unity テンプレートを基に、
+# Unity プロジェクトがサブフォルダにあっても効くよう先頭の / を外している）
+
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Asset Store ツールのログ
+**/Assets/AssetStoreTools*
+
+# Visual Studio / Rider などが生成するファイル
+.vs/
+.vscode/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# デバッグシンボル
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# クラッシュレポート
+sysinfo.txt
+
+# ビルド成果物
+*.apk
+*.aab
+*.unitypackage
+*.unitypackage.meta
+*.app
+
+# Gradle / Android
+crashlytics-build.properties
+
+# Addressables / Burst のビルド生成物
+**/Assets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+**/Assets/[Ss]treamingAssets/aa.meta
+**/Assets/[Ss]treamingAssets/aa/*
+
+# OS
+.DS_Store
+Thumbs.db
