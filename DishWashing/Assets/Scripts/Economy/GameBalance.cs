@@ -14,28 +14,46 @@ public static class GameBalance
     /// <summary>油汚れの皿の報酬倍率（仮）。落としにくい分、高く売れる</summary>
     public const double OilRewardMultiplier = 3.0;
 
-    // ---- 汚れの落ち方 ----
-    // 汚れは 1（真っ汚れ）〜 0（きれい）で表す。
+    // ---- 洗う手順 ----
+    // 浸け置き（汚れがゆるむ）→ 洗剤つきスポンジでこする（泡が立つ）→ 蛇口の水ですすぐ（泡が消える）→ きれい
+    // 汚れ・泡はどちらも 0〜1 で表す。汚れ 1 = 真っ汚れ。
 
-    /// <summary>シンクの水に浸けているだけで、1秒あたりに落ちる汚れ（仮：浸けるだけなら約10秒）</summary>
-    public const float SoakCleanPerSecond = 0.1f;
+    /// <summary>シンクの水に浸けているとき、1秒あたりに落ちる汚れ（仮）</summary>
+    public const float SoakCleanPerSecond = 0.06f;
 
-    /// <summary>シンクの上で皿を持って動かしたとき、動かした距離1mあたりに落ちる汚れ（仮：素手なら約2.5m分こすると落ちる）</summary>
-    public const float ScrubCleanPerMeter = 0.4f;
+    /// <summary>浸け置きだけで落とせるのはここまで（仮）。残りはスポンジでこする必要がある</summary>
+    public const float SoakDirtFloor = 0.4f;
 
-    /// <summary>こすりとして数える速さの上限(m/s)。投げ込んだ勢いだけで一瞬で落ちないようにする</summary>
+    /// <summary>スポンジを皿の上で 1m 動かしたときに落ちる汚れ（仮：普通の汚れなら 1.25m 分こすると落ちる）</summary>
+    public const float ScrubCleanPerMeter = 0.8f;
+
+    /// <summary>こすりとして数えるスポンジの速さの上限(m/s)。カーソルを一瞬で大きく動かしても落ちすぎないように</summary>
     public const float ScrubMaxSpeed = 3f;
+
+    /// <summary>落とした汚れに対して立つ泡の量の倍率（仮）。1.5 なら、汚れを 0.4 落とすと泡が 0.6 立つ</summary>
+    public const float FoamPerClean = 1.5f;
+
+    /// <summary>蛇口の水の下で、1秒あたりに流れる泡（仮：泡いっぱいでも約1.5秒）</summary>
+    public const float RinsePerSecond = 0.7f;
+
+    // ---- 洗剤とスポンジ ----
+
+    /// <summary>「洗剤の量」のレベルごとの、1回つけると洗える枚数（仮）</summary>
+    public static readonly int[] SpongeCapacity = { 5, 8, 12 };
+
+    /// <summary>普通の汚れの皿1枚で使う洗剤（枚数ぶん）</summary>
+    public const int NormalDetergentUse = 1;
 
     // ---- 汚れの種類 ----
 
     /// <summary>新しく出てくる皿が油汚れである確率（仮）</summary>
     public const float OilChance = 0.25f;
 
-    /// <summary>洗剤なしのとき、油汚れの落ちやすさの倍率（仮）。「ほぼ落ちない」</summary>
-    public const float OilCleanWithoutDetergent = 0.05f;
+    /// <summary>油汚れの皿1枚で使う洗剤（枚数ぶん）（仮）。油は洗剤をたくさん使う</summary>
+    public const int OilDetergentUse = 2;
 
-    /// <summary>洗剤ありのとき、油汚れの落ちやすさの倍率（仮）</summary>
-    public const float OilCleanWithDetergent = 1f;
+    /// <summary>油汚れの、こすったときの落ちやすさの倍率（仮）</summary>
+    public const float OilScrubMultiplier = 0.5f;
 
     // ---- ラック ----
 
@@ -45,7 +63,7 @@ public static class GameBalance
     // ---- 強化の効果 ----
     // 配列の番号 = 強化レベル。[0] は未強化の状態
 
-    /// <summary>道具のレベルごとの「こする」効率の倍率（仮）。素手 → スポンジ → ブラシ</summary>
+    /// <summary>道具のレベルごとの「こする」効率の倍率（仮）。スポンジ → 厚手スポンジ → ブラシ</summary>
     public static readonly float[] ToolScrubMultiplier = { 1f, 2f, 3.5f };
 
     /// <summary>シンクのレベルごとの内側の幅(m)（仮）</summary>
@@ -75,5 +93,6 @@ public static class GameBalance
     public const double DishCountBaseCost = 30.0;
     public const double DishCountCostGrowth = 1.6;
 
-    public const double DetergentCost = 100.0;
+    public const double DetergentBaseCost = 60.0;
+    public const double DetergentCostGrowth = 3.0;
 }

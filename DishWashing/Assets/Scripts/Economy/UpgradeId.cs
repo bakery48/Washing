@@ -12,6 +12,6 @@ public enum UpgradeId
     /// <summary>皿の量</summary>
     DishCount,
 
-    /// <summary>洗剤（油汚れが落ちるようになる）</summary>
+    /// <summary>洗剤の量（スポンジに1回つけると洗える枚数）</summary>
     Detergent,
 }

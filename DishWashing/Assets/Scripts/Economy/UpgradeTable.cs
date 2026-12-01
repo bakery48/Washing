@@ -8,7 +8,7 @@ public static class UpgradeTable
     {
         new UpgradeDefinition(UpgradeId.Tool, "道具", "こすると速く落ちる",
             2, GameBalance.ToolBaseCost, GameBalance.ToolCostGrowth,
-            new[] { "素手", "スポンジ", "ブラシ" }),
+            new[] { "スポンジ", "厚手スポンジ", "ブラシ" }),
 
         new UpgradeDefinition(UpgradeId.Sink, "シンク", "一度にたくさん浸けられる",
             2, GameBalance.SinkBaseCost, GameBalance.SinkCostGrowth,
@@ -18,9 +18,9 @@ public static class UpgradeTable
             GameBalance.DishCountMaxLevel, GameBalance.DishCountBaseCost, GameBalance.DishCountCostGrowth,
             MakeDishCountNames()),
 
-        new UpgradeDefinition(UpgradeId.Detergent, "洗剤", "油汚れが落ちるようになる",
-            1, GameBalance.DetergentCost, 1.0,
-            new[] { "なし", "あり" }),
+        new UpgradeDefinition(UpgradeId.Detergent, "洗剤の量", "1回つけると洗える枚数が増える",
+            GameBalance.SpongeCapacity.Length - 1, GameBalance.DetergentBaseCost, GameBalance.DetergentCostGrowth,
+            MakeDetergentNames()),
     };
 
     /// <summary>id に対応する定義を返す</summary>
@@ -31,6 +31,17 @@ public static class UpgradeTable
             if (definition.Id == id) return definition;
         }
         throw new System.ArgumentException("UpgradeTable に定義がない強化です: " + id);
+    }
+
+    // 「5枚分」「8枚分」…という呼び名を、GameBalance の値から作る
+    private static string[] MakeDetergentNames()
+    {
+        string[] names = new string[GameBalance.SpongeCapacity.Length];
+        for (int level = 0; level < names.Length; level++)
+        {
+            names[level] = GameBalance.SpongeCapacity[level] + "枚分";
+        }
+        return names;
     }
 
     // 「10枚」「14枚」…という呼び名を、GameBalance の値から作る

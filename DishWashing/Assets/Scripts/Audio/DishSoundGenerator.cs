@@ -134,4 +134,123 @@ public static class DishSoundGenerator
         clip.SetData(data, 0);
         return clip;
     }
+
+    /// <summary>
+    /// 蛇口から水が流れる「サー」という音（ループ再生用、仮の音）。
+    /// ノイズを「なめらかにする処理（ローパスフィルター）」に通して、耳に痛い高い成分を減らしている。
+    /// </summary>
+    public static AudioClip CreateRunningWater(string name)
+    {
+        const float duration = 2f;
+        int sampleRate = AudioSettings.outputSampleRate;
+        int sampleCount = (int)(sampleRate * duration);
+        float[] data = new float[sampleCount];
+
+        System.Random random = new System.Random(42);
+        float smooth = 0f;
+        float peak = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+            // 前の値に少しずつ近づける＝高い音が削れて、柔らかいノイズになる
+            smooth += 0.25f * (noise - smooth);
+            // ゆっくり揺らして、水の流れのムラを出す
+            float t = (float)i / sampleRate;
+            float wobble = 0.85f + 0.15f * Mathf.Sin(2f * Mathf.PI * 3f * t);
+            data[i] = smooth * wobble;
+            peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+        }
+
+        // ループのつなぎ目で「プツッ」と鳴らないよう、最初と最後を少しだけ重ねてなじませる
+        int fade = sampleRate / 20; // 0.05秒
+        for (int i = 0; i < fade; i++)
+        {
+            float w = (float)i / fade;
+            data[i] = data[i] * w + data[sampleCount - fade + i] * (1f - w);
+        }
+        System.Array.Resize(ref data, sampleCount - fade);
+
+        Normalize(data, peak, 0.8f);
+        return MakeClip(name, data, sampleRate);
+    }
+
+    /// <summary>
+    /// スポンジに洗剤がついたときの「ぷしゅっ」という音（仮の音）。
+    /// 上がっていく音程の短い泡の音を2つ重ねる。
+    /// </summary>
+    public static AudioClip CreateRefill(string name)
+    {
+        const float duration = 0.25f;
+        int sampleRate = AudioSettings.outputSampleRate;
+        int sampleCount = (int)(sampleRate * duration);
+        float[] data = new float[sampleCount];
+
+        float peak = 0f;
+        float phaseA = 0f;
+        float phaseB = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+            // 音程が上がっていく（ポコッという泡の音）
+            float freqA = 500f + 1400f * t / duration;
+            float freqB = 800f + 1800f * t / duration;
+            phaseA += 2f * Mathf.PI * freqA / sampleRate;
+            phaseB += 2f * Mathf.PI * freqB / sampleRate;
+
+            float envA = Mathf.Exp(-t * 25f);
+            float tb = t - 0.06f;
+            float envB = tb > 0f ? Mathf.Exp(-tb * 25f) : 0f;
+
+            float sample = envA * Mathf.Sin(phaseA) + 0.7f * envB * Mathf.Sin(phaseB);
+            sample *= Mathf.Clamp01(t / 0.002f);
+            data[i] = sample;
+            peak = Mathf.Max(peak, Mathf.Abs(sample));
+        }
+
+        Normalize(data, peak, 0.9f);
+        return MakeClip(name, data, sampleRate);
+    }
+
+    /// <summary>
+    /// 洗剤がないときの「ブッ」という低い音（仮の音）。
+    /// </summary>
+    public static AudioClip CreateBuzz(string name)
+    {
+        const float duration = 0.15f;
+        int sampleRate = AudioSettings.outputSampleRate;
+        int sampleCount = (int)(sampleRate * duration);
+        float[] data = new float[sampleCount];
+
+        float peak = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+            // 低い音に倍音を混ぜて「ブッ」とさせ、最後に消えるようにする
+            float wave = Mathf.Sin(2f * Mathf.PI * 160f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * 320f * t);
+            float envelope = Mathf.Clamp01(t / 0.005f) * Mathf.Clamp01((duration - t) / 0.03f);
+            data[i] = wave * envelope;
+            peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+        }
+
+        Normalize(data, peak, 0.8f);
+        return MakeClip(name, data, sampleRate);
+    }
+
+    // 一番大きいところが target になるようにそろえる
+    private static void Normalize(float[] data, float peak, float target)
+    {
+        if (peak <= 0f) return;
+        float scale = target / peak;
+        for (int i = 0; i < data.Length; i++)
+        {
+            data[i] *= scale;
+        }
+    }
+
+    private static AudioClip MakeClip(string name, float[] data, int sampleRate)
+    {
+        AudioClip clip = AudioClip.Create(name, data.Length, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
 }

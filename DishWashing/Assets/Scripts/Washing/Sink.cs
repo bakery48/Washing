@@ -3,10 +3,11 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// シンク。汚れの落とし方は「浸け置き＋こする」の両方（開発者と決定済み）。
-/// ・水に浸かっている皿は、時間でゆっくり汚れが落ちる（浸け置き）
-/// ・シンクの上で皿を持って動かすと、動かした距離に応じて速く落ちる（こする）
-/// 落ちる速さは、汚れの種類と強化（道具・洗剤）で変わる。計算は CleaningRules にある。
+/// シンク。洗う手順は「浸け置き → スポンジでこする（泡）→ 蛇口ですすぐ」。
+/// ・シンク：水に浸かっている皿の汚れを、ある程度までゆるめる（浸け置き）
+/// ・スポンジ（Sponge）：シンクの上で、持った皿をこすると汚れが落ちて泡が立つ
+/// ・蛇口（Faucet）：水の下に皿を入れると泡が流れる
+/// シンクは蛇口と洗剤ボトルも作り、広さが変わったら一緒に動かす。
 ///
 /// 判定は、シンクの内側に置いた「見えない箱」（トリガー）で行う。
 /// トリガーは物を跳ね返さず、「入った」「出た」だけを知らせてくれるコライダー。
@@ -21,6 +22,12 @@ public class Sink : MonoBehaviour
 
     /// <summary>この高さ（ワールド座標）より下にある皿は「水に浸かっている」とみなす</summary>
     public float waterLevel;
+
+    /// <summary>シンクについている蛇口</summary>
+    public Faucet Faucet { get; private set; }
+
+    /// <summary>洗剤ボトル（スポンジを近づけると洗剤がつく）</summary>
+    public Transform DetergentBottle { get; private set; }
 
     // 今シンクの判定の中にいる皿
     private readonly HashSet<Dish> dishesInside = new HashSet<Dish>();
@@ -45,7 +52,7 @@ public class Sink : MonoBehaviour
     /// <param name="wallHeight">壁の高さ(m)</param>
     /// <param name="wallMaterial">壁と底の見た目</param>
     /// <param name="waterMaterial">水面の見た目の元。色はそのままで、半透明にして使う</param>
-    /// <param name="upgrades">強化の状態（道具・洗剤・シンクの広さを読む）</param>
+    /// <param name="upgrades">強化の状態（シンクの広さを読む）</param>
     public static Sink Create(Transform parent, Vector3 position, float wallHeight,
         Material wallMaterial, Material waterMaterial, Upgrades upgrades)
     {
@@ -68,14 +75,21 @@ public class Sink : MonoBehaviour
 
         // 水面（仮の見た目）。当たり判定なしの薄い半透明の板を水面の高さに置く。
         // 水面より下にある皿は、水の色越しに少し青っぽく見える
+        Material transparentWater = MaterialUtil.Transparent(waterMaterial, 0.35f, 0.9f);
         GameObject water = PrimitiveBuilder.CreateBox("Water Surface", t, Vector3.zero, Vector3.one,
-            CreateWaterMaterial(waterMaterial), false);
+            transparentWater, false);
         // 水面が影を落とすと底が暗くなりすぎるので、影は出さない
         water.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
         sink.waterSurface = water.transform;
 
         sink.trigger = root.AddComponent<BoxCollider>();
         sink.trigger.isTrigger = true;
+
+        // 蛇口（流れる水は水面より少し濃く見えるようにする）
+        sink.Faucet = Faucet.Create(t, wallHeight, wallMaterial, MaterialUtil.Transparent(waterMaterial, 0.55f, 0.9f));
+
+        // 洗剤ボトル（見た目だけ。当たり判定なし）
+        sink.DetergentBottle = CreateBottle(t, waterMaterial);
 
         sink.ApplySize();
         upgrades.Changed += sink.OnUpgradeChanged;
@@ -120,6 +134,45 @@ public class Sink : MonoBehaviour
 
         trigger.center = new Vector3(0f, Wall + ScrubZoneHeight * 0.5f, 0f);
         trigger.size = new Vector3(innerWidth, ScrubZoneHeight, innerDepth);
+
+        // 蛇口は奥の壁の上、洗剤ボトルは奥の壁の外側・右寄りに置く
+        float backZ = innerDepth * 0.5f + Wall;
+        Faucet.transform.localPosition = new Vector3(0f, Wall + wallHeight, backZ);
+        DetergentBottle.localPosition = new Vector3(innerWidth * 0.5f - 0.06f, 0f, backZ + 0.07f);
+    }
+
+    /// <summary>スポンジでこすれる場所（シンクの真上）にこの皿があるか</summary>
+    public bool Contains(Dish dish)
+    {
+        return dishesInside.Contains(dish);
+    }
+
+    /// <summary>洗剤ボトルを作る（本体＋キャップ）</summary>
+    private static Transform CreateBottle(Transform parent, Material baseMaterial)
+    {
+        Transform bottle = new GameObject("Detergent Bottle").transform;
+        bottle.SetParent(parent, false);
+
+        const float height = 0.2f;
+        const float diameter = 0.07f;
+        Material bodyMaterial = MaterialUtil.Colored(baseMaterial, new Color(0.2f, 0.75f, 0.35f));
+        Material capMaterial = MaterialUtil.Colored(baseMaterial, new Color(0.95f, 0.95f, 0.95f));
+
+        // Cylinder は高さ 2 なので、高さ方向は欲しい高さの半分を掛ける
+        CreateCylinder("Body", bottle, new Vector3(0f, height * 0.5f, 0f), new Vector3(diameter, height * 0.5f, diameter), bodyMaterial);
+        CreateCylinder("Cap", bottle, new Vector3(0f, height + 0.02f, 0f), new Vector3(diameter * 0.45f, 0.02f, diameter * 0.45f), capMaterial);
+        return bottle;
+    }
+
+    private static void CreateCylinder(string name, Transform parent, Vector3 localPosition, Vector3 scale, Material material)
+    {
+        GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        cylinder.name = name;
+        DestroyImmediate(cylinder.GetComponent<Collider>());
+        cylinder.transform.SetParent(parent, false);
+        cylinder.transform.localPosition = localPosition;
+        cylinder.transform.localScale = scale;
+        cylinder.GetComponent<MeshRenderer>().sharedMaterial = material;
     }
 
     private static void SetBox(Transform box, Vector3 localPosition, Vector3 size)
@@ -148,65 +201,16 @@ public class Sink : MonoBehaviour
 
     private void FixedUpdate()
     {
-        float dt = Time.fixedDeltaTime;
-        float scrubMultiplier = CleaningRules.ScrubMultiplier(upgrades);
+        float amount = GameBalance.SoakCleanPerSecond * Time.fixedDeltaTime;
 
+        // 浸け置き：水面より下にある皿は、汚れがある程度までゆるむ（落ちる）。残りはスポンジでこする
         foreach (Dish dish in dishesInside)
         {
-            if (dish == null || dish.IsClean) continue;
-
-            // 汚れの種類による落ちやすさ（油は洗剤がないとほぼ落ちない）
-            float dirtMultiplier = CleaningRules.DirtMultiplier(dish.DirtType, upgrades);
-            float amount = 0f;
-
-            // 浸け置き：水面より下にあれば、時間で落ちる
+            if (dish == null) continue;
             if (dish.Body.position.y < waterLevel)
             {
-                amount += GameBalance.SoakCleanPerSecond * dt;
+                dish.Soak(amount, GameBalance.SoakDirtFloor);
             }
-
-            // こする：持ったまま動かしていれば、動かした距離（速さ×時間）に応じて落ちる。道具で速くなる
-            if (dish.IsHeld)
-            {
-                float speed = Mathf.Min(dish.Body.linearVelocity.magnitude, GameBalance.ScrubMaxSpeed);
-                amount += GameBalance.ScrubCleanPerMeter * scrubMultiplier * speed * dt;
-            }
-
-            dish.Clean(amount * dirtMultiplier);
         }
-    }
-
-    /// <summary>
-    /// URP の Lit マテリアルを複製して、半透明（後ろが透けて見える）にする。
-    /// エディタの Inspector で「Surface Type を Transparent にする」のと同じ設定を、コードで行っている。
-    /// </summary>
-    private static Material CreateWaterMaterial(Material source)
-    {
-        const float alpha = 0.35f;      // 不透明度。小さいほど透ける
-        const float smoothness = 0.9f;  // つるつる度。大きいほど光を反射して水っぽくなる
-
-        Material material = new Material(source);
-
-        material.SetFloat("_Surface", 1f); // 0 = 不透明, 1 = 半透明
-        material.SetFloat("_Blend", 0f);   // 半透明の混ぜ方：0 = 普通のアルファブレンド
-        material.SetOverrideTag("RenderType", "Transparent");
-        material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-        material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-        material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-        material.SetFloat("_ZWrite", 0f);  // 透ける物は奥行きを書き込まない（後ろの物が隠れないように）
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        material.renderQueue = (int)RenderQueue.Transparent;
-        // 奥行きだけを書くパスと影のパスを切る（水面の下の皿が隠れたり、影が出たりしないように）
-        material.SetShaderPassEnabled("DepthOnly", false);
-        material.SetShaderPassEnabled("ShadowCaster", false);
-
-        Color color = material.color;
-        color.a = alpha;
-        material.color = color;
-        material.SetFloat("_Smoothness", smoothness);
-
-        return material;
     }
 }
