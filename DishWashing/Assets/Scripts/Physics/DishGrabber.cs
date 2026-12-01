@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>
@@ -108,6 +109,9 @@ public class DishGrabber : MonoBehaviour
 
     private void TryGrab(Ray ray)
     {
+        // 強化ボタンなどの UI の上でクリックしたときは、後ろの皿をつかまない
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+
         // シンクやラックの見えない判定(トリガー)に当たると皿をつかめないので、トリガーは無視する
         if (!Physics.Raycast(ray, out RaycastHit hit, maxGrabDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
         if (hit.rigidbody == null) return;

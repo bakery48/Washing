@@ -4,6 +4,7 @@ using UnityEngine;
 /// <summary>
 /// 水切りラック。きれいな皿を置く（手から離して少し待つ）とお金が入り、
 /// その皿は汚れた状態に戻って皿の山の上に落ちてくる（＝新しい汚れた皿が出る）。
+/// 金額は汚れの種類で変わる（油汚れは高い）。新しい汚れの種類はランダムに決まる。
 ///
 /// 皿を壊して作り直すのではなく同じ皿を使い回すので、オブジェクトプールと同じ効果がある。
 /// 汚れた皿を置いても何も起きない。
@@ -105,13 +106,13 @@ public class Rack : MonoBehaviour
                 continue;
             }
 
-            // 置けた：お金を入れて、皿を汚れた状態で山に戻す
+            // 置けた：洗う前の汚れの種類に応じたお金を入れて、皿を新しい汚れで山に戻す
             dishesInside.Remove(dish);
             if (wallet != null)
             {
-                wallet.Add(GameBalance.DishReward);
+                wallet.Add(CleaningRules.Reward(dish.DirtType));
             }
-            dish.ResetAsDirty();
+            dish.ResetAsDirty(CleaningRules.RollDirtType(Random.value));
         }
     }
 }
