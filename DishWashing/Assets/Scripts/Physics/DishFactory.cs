@@ -60,6 +60,10 @@ public static class DishFactory
         body.solverVelocityIterations = 4;
 
         Dish dish = go.AddComponent<Dish>();
+
+        // ぶつかったときに音を鳴らす（M2）
+        go.AddComponent<DishCollisionSound>();
+
         return dish;
     }
 }

@@ -41,6 +41,8 @@ public class GameBootstrap : MonoBehaviour
     {
         SetupCamera();
         SetupLight();
+        // 皿を作る前に音の係を用意する（生成直後の衝突でも鳴らせるように）
+        SetupSound();
 
         // 床を先に作り、その既定マテリアル(URP の Lit)を皿の色違いマテリアルの元にする
         Material baseMaterial = CreateFloor();
@@ -78,6 +80,16 @@ public class GameBootstrap : MonoBehaviour
         light.type = LightType.Directional;
         light.shadows = LightShadows.Soft;
         lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+    }
+
+    private void SetupSound()
+    {
+        // Inspector で DishSoundPlayer を付けてあればそれを使う（値を調整・保存できる）。
+        // 付けていなければ、既定値のまま実行時に付ける
+        if (GetComponent<DishSoundPlayer>() == null)
+        {
+            gameObject.AddComponent<DishSoundPlayer>();
+        }
     }
 
     private Material CreateFloor()
